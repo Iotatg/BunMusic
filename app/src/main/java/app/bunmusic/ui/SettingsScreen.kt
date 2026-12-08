@@ -64,6 +64,7 @@ import app.bunmusic.core.Glyph
 import app.bunmusic.core.Ink
 import app.bunmusic.core.Skin
 import app.bunmusic.core.SoraFamily
+import app.bunmusic.core.Sponsor
 import app.bunmusic.data.Auth
 import app.bunmusic.data.Backup
 import app.bunmusic.data.Cache
@@ -289,6 +290,40 @@ fun SettingsScreen(
                     Prefs.update { it.copy(resumeOnLaunch = v) }
                     if (!v) Session.clear()
                 }
+                Divider()
+                ToggleRow(
+                    "Skip sponsor segments",
+                    "Community timestamps from SponsorBlock — jumps the intro ad and the self-promo",
+                    settings.sponsorBlock,
+                ) { v -> Prefs.update { it.copy(sponsorBlock = v) } }
+                if (settings.sponsorBlock) {
+                    Divider()
+                    val cats = Sponsor.decode(settings.sponsorCategories)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            "What to skip",
+                            color = Ink.Text, fontSize = 13.5.sp, fontFamily = SoraFamily,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            if (cats.isEmpty()) "Nothing selected — the feature is idle" else "${cats.size} categories",
+                            color = Ink.Faint, fontSize = 11.sp, fontFamily = SoraFamily,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Sponsor.LABELS.forEach { (id, label) ->
+                                val on = id in cats
+                                Chip(label, selected = on) {
+                                    val next = if (on) cats - id else cats + id
+                                    Prefs.update { it.copy(sponsorCategories = Sponsor.encode(next)) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -388,6 +423,12 @@ fun SettingsScreen(
                         ) { Prefs.update { it.copy(lyricsOffsetMs = ms) } }
                     }
                 }
+                Divider()
+                ToggleRow(
+                    "Scroll long titles",
+                    "Off truncates with an ellipsis — the calmer choice for a car mount",
+                    settings.marqueeTitles,
+                ) { v -> Prefs.update { it.copy(marqueeTitles = v) } }
                 Divider()
                 ToggleRow(
                     "Colour from the cover",

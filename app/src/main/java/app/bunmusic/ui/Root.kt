@@ -113,6 +113,8 @@ sealed interface Route {
     ) : Route
     data class MoodPage(val title: String, val browseId: String, val params: String) : Route
     data class PlaylistPage(val id: String) : Route
+    /** The hand-written lyric sheet for one track. */
+    data class LyricsEditor(val trackId: String) : Route
 }
 
 private val Route.depth: Int
@@ -489,6 +491,11 @@ private fun Shell(
                             onOpenCollection = openCollection,
                         )
 
+                        is Route.LyricsEditor -> LyricsEditorScreen(
+                            trackId = r.trackId,
+                            onBack = pop,
+                        )
+
                         is Route.Detail -> DetailScreen(
                             title = r.title,
                             artUrl = r.artUrl,
@@ -552,6 +559,7 @@ private fun Shell(
                 onDismiss = { sheetTrack = null },
                 onToast = { toast = it },
                 onOpenArtist = openArtist,
+                onEditLyrics = { t -> push(Route.LyricsEditor(t.id)) },
             )
         }
 

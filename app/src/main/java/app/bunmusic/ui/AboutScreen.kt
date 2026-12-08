@@ -54,6 +54,17 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
 
+        item { GroupTitle("New in 2.15.0") }
+        item {
+            AboutCard {
+                Change("Sponsor segments skip themselves", "Community timestamps from SponsorBlock, fetched once per video and cached. The engine is pure: it keeps the categories you enabled, folds overlapping segments into one — two that touch would otherwise make the player seek twice a second — and refuses to seek when the playhead is already at the end. A chip names what was skipped, because a jump nobody sees is indistinguishable from a track that started late")
+                Change("Votes you can actually read", "Return YouTube Dislike under the artist line: 12K likes · 96%. Counts compact by a rule with tests, and a video with no votes draws nothing rather than a zero")
+                Change("Space: 8D, delay, reverb", "Three effects as plain Kotlin over interleaved floats, wrapped in a Media3 processor inside BunMusic's own audio sink. They work on every output, including devices whose DSP refuses an equaliser. Sliders live in the Equaliser screen")
+                Change("Replay mix and smart downloads", "One ranking, two jobs: plays weighted by a seven-day half-life with a two-song artist cap. The first plays as a queue on Home, the second spends a 500 MB budget on the songs you return to")
+                Change("Lyrics you write yourself", "A full LRC codec and an editor. The stamp button inserts the playhead's position so a sheet can be timed while the song plays, shift moves every line together, and a saved sheet wins over every provider — plain text with no timestamps is a valid answer too")
+            }
+        }
+
         item { GroupTitle("New in 2.14.0") }
         item {
             AboutCard {

@@ -7,12 +7,56 @@ saved offline.
 
 ```
 package   app.bunmusic
-version   2.14.0 (36)
+version   2.15.0 (37)
 minSdk    26  ·  target/compile 37
 author    Iota Coder · iota14934@gmail.com
 ```
 
 ---
+
+## 2.15.0 — the systems that were missing
+
+A feature audit against a mature open-source YouTube Music client left a short
+list of things BunMusic simply did not have. This release adds six of them, each
+as a real system with its arithmetic under test rather than a button that looks
+finished.
+
+**SponsorBlock.** Community timestamps, fetched once per video and cached. The
+engine is pure: it filters by the categories you enabled, folds overlapping
+segments together (two segments that touch would otherwise make the player seek
+twice a second), and refuses to seek when the playhead is already at the end.
+A chip on the player says what was skipped, because an invisible jump is
+indistinguishable from a track that started late. Sponsor and self-promo are on
+by default; intro and outro are off, because on a music video the intro *is* the
+song.
+
+**Vote counts.** Return YouTube Dislike, shown under the artist line as
+`12K likes · 96%`. Counts are compacted by a rule with tests (`1.2K`, `12K`,
+`1.2M`), and a video with no votes draws nothing instead of `0 likes`.
+
+**8D, delay and reverb.** Three effects implemented as plain Kotlin over
+interleaved floats — equal-power pan with an LFO, a feedback delay, and a
+Freeverb-style four-comb room — then wrapped in a Media3 `AudioProcessor` so
+they run inside BunMusic's own audio sink. They work on every output, including
+devices whose DSP refuses to hand out an equaliser. Sliders live in the
+Equaliser screen under **Space**.
+
+**Replay mix.** The play log, weighted by a seven-day half-life and capped at
+two songs per artist, so it reads as a mood rather than a history list. It sits
+on Home under Recently played and in the command deck.
+
+**Smart downloads.** The same ranking, spent against a 500 MB budget: the songs
+you actually return to, queued in order until the budget runs out. One command,
+`Download what I actually play`.
+
+**Lyrics you write yourself.** A full LRC codec (parse, format, shift, validate)
+and an editor screen. The stamp button inserts the playhead's position, so a
+sheet can be timed while the song plays; the shift buttons move every line when
+the whole thing runs early. Saved sheets win over every provider, and plain text
+with no timestamps is a valid answer.
+
+Also: **scroll long titles** is now a setting (off truncates with an ellipsis),
+and the README's stale "not implemented" list is corrected.
 
 ## 2.14.0 — the artist, finally visible
 

@@ -29,6 +29,17 @@ object LyricsApi {
     private const val CACHE_MAX = 40
 
     suspend fun forTrack(track: Track): Lyrics = withContext(Dispatchers.IO) {
+        // A sheet the listener wrote wins over every provider: they typed it
+        // because the provider had nothing, or had it wrong.
+        LocalLyrics.get(track.id)?.let { raw ->
+            val lines = app.bunmusic.core.Lrc.parse(raw)
+            return@withContext Lyrics(
+                lines = lines,
+                plain = if (lines.isEmpty()) raw else null,
+                provider = "Yours",
+            )
+        }
+
         val key = track.id
         synchronized(cache) { cache[key] }?.let { return@withContext it }
 
@@ -43,6 +54,17 @@ object LyricsApi {
             while (cache.size > CACHE_MAX) cache.remove(cache.keys.first())
         }
         result
+    }
+
+    /**
+     * Drop the cached sheet for one track.
+     *
+     * Called after the listener edits lyrics: the cache is keyed by track id and
+     * would otherwise keep serving the provider's version for the rest of the
+     * session, which looks exactly like "my edit did not save".
+     */
+    fun forget(trackId: String) {
+        synchronized(cache) { cache.remove(trackId) }
     }
 
     /** Visible to tests: the query cleaner is the only thing standing between a messy title and a hit. */

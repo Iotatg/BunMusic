@@ -127,6 +127,11 @@ fun EqualizerScreen(onBack: () -> Unit) {
             }
         }
 
+        // ---- 8D / delay / reverb. These run in BunMusic's own audio chain, so
+        // they work even when the device exposes no equaliser at all — which is
+        // why this section sits above the "not available" early return.
+        item { SpaceSection(settings) }
+
         if (!eq.available) {
             item {
                 EmptyState(
@@ -352,4 +357,132 @@ private fun BandColumn(
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/**
+ * 8D, delay and reverb.
+ *
+ * These three are different from the equaliser above: they run in BunMusic's own
+ * audio processor chain rather than in the platform's audio session, so they work
+ * on every output and on every device — including the ones whose DSP refuses to
+ * hand out an equaliser. That is also why the section is above the "no effects"
+ * early return.
+ */
+@Composable
+private fun SpaceSection(settings: Prefs.Settings) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(
+            "SPACE",
+            color = Ink.Faint,
+            fontSize = 10.sp,
+            fontFamily = SoraFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.9.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Ink.Card)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            SpaceSlider(
+                title = "8D audio",
+                detail = if (settings.spatialAmount == 0) "Off — the mix stays put"
+                else "Sweeps ${settings.spatialAmount}% around your head",
+                value = settings.spatialAmount.toFloat(),
+                range = 0f..100f,
+            ) { v -> Prefs.update { it.copy(spatialAmount = v.toInt()) } }
+
+            SpaceDivider()
+
+            SpaceSlider(
+                title = "Reverb",
+                detail = if (settings.reverbMix <= 0f) "Off — dry signal"
+                else "Room at ${(settings.reverbMix * 100).toInt()}%",
+                value = settings.reverbMix,
+                range = 0f..0.8f,
+            ) { v -> Prefs.update { it.copy(reverbMix = v) } }
+
+            SpaceDivider()
+
+            SpaceSlider(
+                title = "Delay",
+                detail = if (settings.delayMix <= 0f) "Off — no echo"
+                else "${settings.delayMs} ms · ${(settings.delayMix * 100).toInt()}% wet",
+                value = settings.delayMix,
+                range = 0f..0.8f,
+            ) { v -> Prefs.update { it.copy(delayMix = v) } }
+
+            if (settings.delayMix > 0f) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(180, 320, 500, 700).forEach { ms ->
+                        Chip("${ms}ms", selected = settings.delayMs == ms) {
+                            Prefs.update { it.copy(delayMs = ms) }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "8D, delay and reverb are computed on the phone, in BunMusic's own audio chain. " +
+                "They apply to every output and never touch another app's sound.",
+            color = Ink.Faint,
+            fontSize = 11.sp,
+            fontFamily = SoraFamily,
+            lineHeight = 17.sp,
+        )
+    }
+}
+
+@Composable
+private fun SpaceSlider(
+    title: String,
+    detail: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = Ink.Text, fontSize = 13.5.sp, fontFamily = SoraFamily,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                detail,
+                color = Ink.Faint, fontSize = 11.sp, fontFamily = SoraFamily,
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.width(140.dp).height(28.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = Ink.Lime,
+                activeTrackColor = Ink.Lime,
+                inactiveTrackColor = Ink.Line,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SpaceDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Ink.Hairline),
+    )
 }

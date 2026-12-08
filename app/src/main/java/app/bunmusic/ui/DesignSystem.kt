@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,8 @@ fun MarqueeText(
     modifier: Modifier = Modifier,
 ) {
     val reduced = LocalReducedMotion.current
+    val marquee by app.bunmusic.data.Prefs.settings.collectAsState()
+    val scroll = !reduced && marquee.marqueeTitles
     Text(
         text = text,
         color = color,
@@ -75,7 +78,7 @@ fun MarqueeText(
         fontWeight = weight,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = if (reduced) modifier else modifier.basicMarquee(iterations = Int.MAX_VALUE),
+        modifier = if (scroll) modifier.basicMarquee(iterations = Int.MAX_VALUE) else modifier,
     )
 }
 

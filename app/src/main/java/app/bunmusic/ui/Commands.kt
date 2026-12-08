@@ -19,6 +19,7 @@ import app.bunmusic.data.Eq
 import app.bunmusic.data.Library
 import app.bunmusic.data.Prefs
 import app.bunmusic.data.Scrobble
+import app.bunmusic.data.SmartDownload
 import app.bunmusic.data.Store
 import app.bunmusic.data.Track
 import app.bunmusic.player.Playback
@@ -109,6 +110,46 @@ fun buildCommands(host: CommandHost): List<Command> {
     }
     add("Playback", "play.radio", "Start a radio from this track", "Keeps going", G.Wave) {
         Playback.state.value.track?.let { Playback.startRadio(it) }
+    }
+    add(
+        "Playback", "play.replay", "Play my replay mix", "Recent favourites, recency-weighted",
+        G.Refresh, "replay mix recent favourites history weighted",
+    ) {
+        val n = Playback.playReplayMix()
+        host.toast(if (n == 0) "Play a few more songs first" else "Replay mix · $n tracks")
+    }
+    add(
+        "Playback", "play.builtRadio", "Build a radio from my top artists", "Three seeds, one station",
+        G.Wave, "radio builder multi seed merge station",
+    ) {
+        val n = Playback.startBuiltRadio()
+        host.toast(if (n == 0) "Not enough listening history yet" else "Building a station from $n seeds…")
+    }
+    add(
+        "Playback", "play.sponsor", "Toggle sponsor skipping", "SponsorBlock", G.Shield,
+        "sponsorblock sponsor ads skip segments",
+    ) {
+        val on = !Prefs.settings.value.sponsorBlock
+        Prefs.update { it.copy(sponsorBlock = on) }
+        host.toast(if (on) "Sponsor segments will be skipped" else "Sponsor skipping off")
+    }
+    add(
+        "Library", "lib.smartDownload", "Download what I actually play", "Up to 500 MB",
+        G.Download, "smart downloads offline automatic cache",
+    ) {
+        val n = SmartDownload.fill()
+        host.toast(if (n == 0) "Nothing new to download" else "Queued $n tracks")
+    }
+    add(
+        "Appearance", "lyrics.edit", "Edit lyrics for this song", "Type or paste LRC",
+        G.Edit, "lyrics lrc edit write translate sync",
+    ) {
+        val track = Playback.state.value.track
+        if (track == null) {
+            host.toast("Nothing is playing")
+        } else {
+            host.go(Route.LyricsEditor(track.id))
+        }
     }
     add("Playback", "play.artist", "Open this artist", "Profile", G.User, "artist channel profile credits") {
         val t = Playback.state.value.track
@@ -723,6 +764,7 @@ private fun routeName(route: Route): String = when (route) {
     is Route.Detail -> "detail"
     is Route.MoodPage -> "mood"
     is Route.PlaylistPage -> "playlist"
+    is Route.LyricsEditor -> "lyrics"
 }
 
 private fun kindLabel(kind: WidgetKind): String = when (kind) {

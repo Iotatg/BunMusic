@@ -10,12 +10,14 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import app.bunmusic.core.CrashGuard
 import app.bunmusic.core.LoadGuard
+import app.bunmusic.core.Sponsor
 import app.bunmusic.data.Cache
 import app.bunmusic.data.Downloads
 import app.bunmusic.data.Eq
 import app.bunmusic.data.Prefs
 import app.bunmusic.data.Scrobble
 import app.bunmusic.data.Session
+import app.bunmusic.data.SponsorBlock
 import app.bunmusic.data.Store
 import app.bunmusic.data.Track
 import app.bunmusic.data.YtMusic
@@ -50,6 +52,9 @@ data class PlayerState(
      */
     val abStartMs: Long = -1L,
     val abEndMs: Long = -1L,
+    /** Set for a few seconds after SponsorBlock jumped the playhead. */
+    val skipLabel: String = "",
+    val skipAtMs: Long = 0L,
 ) {
     val hasTrack: Boolean get() = track != null
     val hasNext: Boolean get() = index >= 0 && index < queue.lastIndex
@@ -121,6 +126,13 @@ object Playback {
     private var lastSaveAt = 0L
     private var playStartedAt = 0L
     private var scrobbled = false
+    /** SponsorBlock segments for the loaded video, and which video they belong to. */
+    @Volatile
+    private var skipSegments: List<Sponsor.Segment> = emptyList()
+
+    @Volatile
+    private var skipFor: String = ""
+    private var lastSkipAt = 0L
     private var lastGain = 1f
 
     /** How long the sleep timer takes to fade out. */
@@ -132,6 +144,10 @@ object Playback {
         YtStream.warmUp()
 
         val p = ExoPlayer.Builder(appContext)
+            // 8D / delay / reverb run inside the audio sink, on BunMusic's own
+            // stream. The factory is the only supported way to hand the sink a
+            // processor, so the whole player is built through it.
+            .setRenderersFactory(DspRenderersFactory(appContext))
             // Tuned for a phone on a weak connection: buffer a lot, start early, and
             // do not give up on a slow socket while audio is already flowing.
             .setLoadControl(
@@ -392,6 +408,59 @@ object Playback {
                 play(listOf(track) + rest, 0)
             }
         }
+    }
+
+    /**
+     * One radio from several seeds — the "radio builder".
+     *
+     * Each seed is a separate station; [RadioBuilder.merge] turns them into one
+     * queue instead of three in a row. Returns how many seeds were used so the
+     * caller can say something honest when the log is empty.
+     */
+    fun startBuiltRadio(seedCount: Int = 3): Int {
+        val history = Store.history()
+        val events = history.map { app.bunmusic.data.Listening.Event(it.track.id, it.atMs, it.track.durationMs) }
+        val seeds = app.bunmusic.core.RadioBuilder.seedsFrom(
+            events = events,
+            tracks = Store.tracksById(),
+            nowMs = System.currentTimeMillis(),
+            count = seedCount,
+        ).filter { it.videoId.isNotBlank() }
+        if (seeds.isEmpty()) return 0
+        if (radioJob?.isActive == true) return seeds.size
+        radioJob = scope.launch {
+            val stations = seeds.map { seed ->
+                runCatching { YtMusic.radio(seed.videoId, 20) }.getOrDefault(emptyList())
+            }
+            val merged = app.bunmusic.core.RadioBuilder.merge(
+                stations = stations,
+                limit = 60,
+                exclude = queue.map { it.id }.toSet(),
+            )
+            if (merged.isEmpty()) return@launch
+            play(merged, 0)
+        }
+        return seeds.size
+    }
+
+    /**
+     * The replay mix: recency-weighted plays with an artist cap, played as a queue.
+     * Returns the queue length, or 0 when the log is too thin to be interesting.
+     */
+    fun playReplayMix(size: Int = 30): Int {
+        val history = Store.history()
+        if (history.size < 4) return 0
+        val events = history.map { app.bunmusic.data.Listening.Event(it.track.id, it.atMs, it.track.durationMs) }
+        val list = app.bunmusic.core.Mix.replay(
+            events = events,
+            tracks = Store.tracksById(),
+            nowMs = System.currentTimeMillis(),
+            size = size,
+            liked = Store.likes(),
+        )
+        if (list.isEmpty()) return 0
+        play(list, 0)
+        return list.size
     }
 
     fun previous() {
@@ -783,6 +852,21 @@ object Playback {
             }
         }
 
+        // SponsorBlock: read the cached list before the first frame so a replay
+        // skips immediately, then refresh it in the background. Keyed on the
+        // video id, so a late answer for a track the listener already left is
+        // dropped instead of applying someone else's timeline.
+        skipFor = track.videoId
+        skipSegments = SponsorBlock.cached(track.videoId).orEmpty()
+        if (Prefs.settings.value.sponsorBlock && !track.isLocal && track.videoId.isNotBlank()) {
+            io.launch {
+                val categories = Sponsor.decode(Prefs.settings.value.sponsorCategories)
+                val fresh = runCatching { SponsorBlock.segments(track.videoId, categories) }
+                    .getOrDefault(emptyList())
+                if (skipFor == track.videoId) skipSegments = fresh
+            }
+        }
+
         loadJob = scope.launch {
             val local = localUri(track)
             if (local == null && !track.isLocal && Prefs.settings.value.offlineOnly && !Cache.isComplete(track.videoId)) {
@@ -1054,6 +1138,25 @@ object Playback {
                     // ExoPlayer's repeat modes are per-item and this is per-second.
                     if (s.abActive && s.positionMs >= s.abEndMs) {
                         p.seekTo(s.abStartMs)
+                    }
+
+                    // SponsorBlock. The list is already filtered by category, so
+                    // this is one comparison per segment. The 1.2 s floor between
+                    // jumps stops a stale list (or a segment whose end sits inside
+                    // another) from turning the ticker into a seek loop.
+                    val segments = skipSegments
+                    if (segments.isNotEmpty() && s.isPlaying && skipFor == s.track?.videoId) {
+                        val target = Sponsor.target(s.positionMs, segments)
+                        val now = System.currentTimeMillis()
+                        if (target != null && now - lastSkipAt > 1_200L) {
+                            lastSkipAt = now
+                            val jumped = Sponsor.active(s.positionMs, segments)
+                            p.seekTo(target)
+                            _state.value = _state.value.copy(
+                                skipLabel = jumped?.label ?: "Sponsor",
+                                skipAtMs = now,
+                            )
+                        }
                     }
                     var sleepGain = 1f
                     if (s.sleepEndsAt > 0) {

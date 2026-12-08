@@ -91,6 +91,23 @@ fun HomeScreen(
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     val recents = remember(state.track?.id) { Store.recent(6) }
+    // Recency-weighted, artist-capped. Recomputed when the playing track changes
+    // rather than on every recomposition: the log only moves when a song starts.
+    val replay = remember(state.track?.id) {
+        val history = Store.history()
+        if (history.size < 4) {
+            emptyList()
+        } else {
+            val events = history.map { app.bunmusic.data.Listening.Event(it.track.id, it.atMs, it.track.durationMs) }
+            app.bunmusic.core.Mix.replay(
+                events = events,
+                tracks = Store.tracksById(),
+                nowMs = System.currentTimeMillis(),
+                size = 20,
+                liked = Store.likes(),
+            )
+        }
+    }
     val window = LocalBunWindow.current
     val gutter = window.gutter
 
@@ -258,6 +275,26 @@ fun HomeScreen(
                             downloaded = downloadedIds.contains(t.id),
                             size = window.tile(96.dp),
                         ) { onPlay(recents, i) }
+                    }
+                }
+            }
+        }
+
+        // ---- replay mix: the same log as Recently played, weighted by recency
+        // and capped per artist, so it reads as a mood rather than a history list.
+        if (replay.size >= 3) {
+            item { SectionHeader("Replay mix", "Play all") { onPlay(replay, 0) } }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = gutter),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    itemsIndexed(replay, key = { i, t -> "mix:" + t.id + "#" + i }) { i, t ->
+                        RecentTile(
+                            track = t,
+                            downloaded = downloadedIds.contains(t.id),
+                            size = window.tile(96.dp),
+                        ) { onPlay(replay, i) }
                     }
                 }
             }

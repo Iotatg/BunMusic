@@ -60,6 +60,7 @@ fun TrackSheet(
     onDismiss: () -> Unit,
     onToast: (String) -> Unit,
     onOpenArtist: ((Track) -> Unit)? = null,
+    onEditLyrics: ((Track) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -209,6 +210,12 @@ fun TrackSheet(
                 if (onOpenArtist != null) {
                     SheetAction("Go to artist", G.User) {
                         onOpenArtist(track)
+                        onDismiss()
+                    }
+                }
+                if (onEditLyrics != null) {
+                    SheetAction("Edit lyrics", G.Edit) {
+                        onEditLyrics(track)
                         onDismiss()
                     }
                 }

@@ -80,12 +80,14 @@ import app.bunmusic.core.SerifFamily
 import app.bunmusic.core.Cosmos
 import app.bunmusic.core.Skin
 import app.bunmusic.core.SoraFamily
+import app.bunmusic.core.Votes
 import app.bunmusic.data.Downloads
 import app.bunmusic.data.Lyrics
 import app.bunmusic.data.LyricsApi
 import app.bunmusic.data.Prefs
 import app.bunmusic.data.Store
 import app.bunmusic.data.Track
+import app.bunmusic.data.VotesApi
 import app.bunmusic.player.Playback
 import app.bunmusic.player.PlayerState
 import kotlin.math.roundToInt
@@ -421,6 +423,7 @@ fun PlayerScreen(
                             onClick = { onOpenArtist(track) },
                         )
                     }
+                    VoteLine(track, Modifier.padding(top = 3.dp))
                 }
                 var liked by remember(track.id) { mutableStateOf(Store.isLiked(track.id)) }
                 Box(
@@ -446,6 +449,14 @@ fun PlayerScreen(
 
             // ---- seek
             SeekBlock(state, tint, Modifier.padding(horizontal = 22.dp))
+
+            // SponsorBlock feedback: the jump is otherwise invisible, and a skip
+            // nobody notices is indistinguishable from a track that started late.
+            if (state.skipLabel.isNotBlank() &&
+                System.currentTimeMillis() - state.skipAtMs < 5_000L
+            ) {
+                SkipChip(state.skipLabel, Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
+            }
 
             Spacer(Modifier.height(6.dp))
 
@@ -1611,5 +1622,55 @@ private fun ErrorRow(message: String) {
             Spacer(Modifier.width(5.dp))
             Text("Retry", color = Ink.Rose, fontSize = 10.5.sp, fontFamily = SoraFamily, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/**
+ * `12K likes · 96%`, from Return YouTube Dislike.
+ *
+ * Fetched once per track and cached; a failure draws nothing rather than an
+ * error, because a vote count is decoration on a player that must always work.
+ * Skipped entirely for local files, which have no video behind them.
+ */
+@Composable
+private fun VoteLine(track: Track, modifier: Modifier = Modifier) {
+    if (track.isLocal || track.videoId.isBlank()) return
+    val counts by produceState<Votes.Counts?>(
+        initialValue = VotesApi.cached(track.videoId),
+        track.videoId,
+    ) {
+        if (value == null) {
+            value = runCatching { VotesApi.forVideo(track.videoId) }.getOrNull()
+        }
+    }
+    val c = counts ?: return
+    if (!c.known) return
+    Text(
+        Votes.line(c),
+        color = Ink.Faint,
+        fontSize = 10.sp,
+        fontFamily = SoraFamily,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SkipChip(label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Ink.Lime.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(G.Shield, Ink.Lime, 11.dp)
+        Spacer(Modifier.width(5.dp))
+        Text(
+            "Skipped $label",
+            color = Ink.Lime,
+            fontSize = 10.sp,
+            fontFamily = SoraFamily,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

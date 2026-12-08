@@ -94,6 +94,25 @@ object Prefs {
          * accent. Stored as one string so [update] stays the single write lock.
          */
         val accentByBun: String = "",
+        /**
+         * Skip sponsor reads and self-promos using SponsorBlock.
+         *
+         * On by default: the segments are community-submitted, the lookup is one
+         * request per track, and a miss costs nothing. [sponsorCategories] is
+         * [app.bunmusic.core.Sponsor.encode]d; blank means the default pair.
+         */
+        val sponsorBlock: Boolean = true,
+        val sponsorCategories: String = "",
+        /** 8D sweep depth, 0–100. Zero means the processor is bypassed. */
+        val spatialAmount: Int = 0,
+        /** Delay tap in milliseconds, feedback 0–0.75, wet share 0–1. */
+        val delayMs: Int = 320,
+        val delayFeedback: Float = 0.35f,
+        val delayMix: Float = 0f,
+        /** Reverb wet share, 0–1. */
+        val reverbMix: Float = 0f,
+        /** Let long titles scroll. Off truncates with an ellipsis instead. */
+        val marqueeTitles: Boolean = true,
     )
 
     private lateinit var sp: SharedPreferences
@@ -150,6 +169,20 @@ object Prefs {
             offlineBanner = sp.getBoolean("offlineBanner", d.offlineBanner),
             coverShape = sp.getString("coverShape", d.coverShape) ?: d.coverShape,
             accentByBun = sp.getString("accentByBun", d.accentByBun) ?: d.accentByBun,
+            sponsorBlock = sp.getBoolean("sponsorBlock", d.sponsorBlock),
+            sponsorCategories = sp.getString("sponsorCategories", d.sponsorCategories) ?: "",
+            spatialAmount = sp.getInt("spatialAmount", d.spatialAmount).coerceIn(0, 100),
+            delayMs = sp.getInt("delayMs", d.delayMs).coerceIn(20, 1_200),
+            delayFeedback = sp.getFloat("delayFeedback", d.delayFeedback).let {
+                if (it.isFinite()) it.coerceIn(0f, 0.75f) else d.delayFeedback
+            },
+            delayMix = sp.getFloat("delayMix", d.delayMix).let {
+                if (it.isFinite()) it.coerceIn(0f, 1f) else d.delayMix
+            },
+            reverbMix = sp.getFloat("reverbMix", d.reverbMix).let {
+                if (it.isFinite()) it.coerceIn(0f, 1f) else d.reverbMix
+            },
+            marqueeTitles = sp.getBoolean("marqueeTitles", d.marqueeTitles),
         )
     }
 
@@ -200,6 +233,14 @@ object Prefs {
             .putBoolean("offlineBanner", next.offlineBanner)
             .putString("coverShape", next.coverShape)
             .putString("accentByBun", next.accentByBun)
+            .putBoolean("sponsorBlock", next.sponsorBlock)
+            .putString("sponsorCategories", next.sponsorCategories)
+            .putInt("spatialAmount", next.spatialAmount)
+            .putInt("delayMs", next.delayMs)
+            .putFloat("delayFeedback", next.delayFeedback)
+            .putFloat("delayMix", next.delayMix)
+            .putFloat("reverbMix", next.reverbMix)
+            .putBoolean("marqueeTitles", next.marqueeTitles)
             .apply()
     }
 }

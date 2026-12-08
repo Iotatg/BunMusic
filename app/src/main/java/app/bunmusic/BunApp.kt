@@ -40,6 +40,7 @@ class BunApp : Application(), SingletonImageLoader.Factory {
         CrashGuard.safe("init:downloads") { Downloads.init(this) }
         CrashGuard.safe("init:session") { Session.init(this) }
         CrashGuard.safe("init:scrobble") { Scrobble.init(this) }
+        CrashGuard.safe("init:lyrics") { app.bunmusic.data.LocalLyrics.init(this) }
         CrashGuard.safe("init:playback") { Playback.init(this) }
         // Bring the last queue back, paused where it stopped. Nothing is prepared
         // here — the first press of play does the network work.

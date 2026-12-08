@@ -10,7 +10,7 @@ package app.bunmusic.core
  * again.
  */
 object AppVersion {
-    const val VERSION = "2.14.0"
-    const val CODE = 36
+    const val VERSION = "2.15.0"
+    const val CODE = 37
     const val LABEL = "$VERSION ($CODE)"
 }
